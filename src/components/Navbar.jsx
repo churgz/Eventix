@@ -82,7 +82,7 @@ function Navbar() {
     e.preventDefault();
     const q = query.trim();
     if (!q) return;
-    navigate(`/events?query=${encodeURIComponent(q)}`);
+    navigate(`/events?q=${encodeURIComponent(q)}`);
   };
 
   useEffect(() => {

@@ -1,14 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { events } from '../assets/eventsData';
 import EventCard from '../components/EventCard';
 import EventCarousel from '../components/EventCarousel';
 import CategoryCard from '../components/CategoryCard';
 import ArtistCalendar from '../components/ArtistCalendar';
+import { listEvents } from '../lib/eventsApi.js';
 
 function Events() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const query = (params.get('q') || '').trim().toLowerCase();
+
+  const [remoteEvents, setRemoteEvents] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    listEvents()
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error || !Array.isArray(data)) {
+          setError(error || 'failed_to_load');
+          setRemoteEvents(null);
+        } else {
+          setRemoteEvents(data);
+        }
+      })
+      .finally(() => mounted && setLoading(false));
+    return () => { mounted = false; };
+  }, []);
+
+  const eventsSource = Array.isArray(remoteEvents) && remoteEvents.length > 0 ? remoteEvents : events;
+
   // Consider anything not "Music" as Sports; then allow filtering by sport type
-  const musicEvents = events.filter((e) => e.eventType?.toLowerCase() === 'music');
-  const sportsEvents = events.filter((e) => e.eventType && e.eventType.toLowerCase() !== 'music');
+  const musicEvents = eventsSource.filter((e) => e.eventType?.toLowerCase() === 'music');
+  const sportsEvents = eventsSource.filter((e) => e.eventType && e.eventType.toLowerCase() !== 'music');
 
   const sportOptions = ['All', 'Football', 'Basketball', 'Tennis', 'Cricket', 'Rugby'];
   const [selectedSport, setSelectedSport] = useState('All');
@@ -22,7 +51,8 @@ function Events() {
       { title: 'Serie A', subtitle: 'Italy – Top 5 European leagues', emoji: '🇮🇹' },
       { title: 'Ligue 1', subtitle: 'France – Top 5 European leagues', emoji: '🇫🇷' },
       { title: 'UEFA Champions League', subtitle: 'Europe – Elite competition', emoji: '⭐' },
-      { title: 'UEFA Competitions', subtitle: 'UCL, UEL, UECL', emoji: '🏆' },
+      { title: 'Europa League', subtitle: 'UEFA Europa League', emoji: '🏆' },
+      { title: 'Conference League', subtitle: 'UEFA Europa Conference League', emoji: '🏆' },
       { title: 'Hungarian League (NB I)', subtitle: 'Nemzeti Bajnokság I', emoji: '🇭🇺' },
       { title: 'MLS', subtitle: 'Major League Soccer', emoji: '🇺🇸' },
       { title: 'Saudi Pro League', subtitle: 'Top division in Saudi Arabia', emoji: '🇸🇦' },
@@ -59,16 +89,24 @@ function Events() {
   };
 
   // Filter sports events based on selected sport
-  const filteredSportsEvents = selectedSport === 'All' 
+  const matchesQuery = (e) => {
+    if (!query) return true;
+    return (
+      e.title?.toLowerCase().includes(query) ||
+      e.eventType?.toLowerCase().includes(query) ||
+      e.location?.toLowerCase().includes(query)
+    );
+  };
+
+  const filteredSportsEvents = (selectedSport === 'All' 
     ? sportsEvents 
-    : sportsEvents.filter(event => 
-        event.eventType.toLowerCase() === selectedSport.toLowerCase()
-      );
+    : sportsEvents.filter(event => event.eventType.toLowerCase() === selectedSport.toLowerCase())
+  ).filter(matchesQuery);
 
   // Get mainstream events from all sports for carousel (top events from each sport)
-  const mainstreamEvents = events.filter(event => 
+  const mainstreamEvents = eventsSource.filter(event => 
     ['Football', 'Basketball', 'Tennis', 'Cricket', 'Rugby'].includes(event.eventType)
-  );
+  ).filter(matchesQuery);
 
   // Music: genres and major festivals
   const musicOptions = ['All', 'Pop', 'Rock', 'EDM', 'Hip-Hop', 'Jazz', 'Classical', 'Country', 'Metal', 'Reggae'];
@@ -192,8 +230,19 @@ function Events() {
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h1 className="text-4xl font-bold text-center mb-12 text-gray-900">
-          Welcome to evnTix
+          welcome to evenTix
         </h1>
+
+        {loading && (
+          <div className="mb-8">
+            <p className="text-center text-gray-600">Loading events...</p>
+          </div>
+        )}
+        {error && (
+          <div className="mb-8 p-3 rounded border bg-red-50 border-red-200 text-red-700">
+            Failed to load remote events. Showing local data.
+          </div>
+        )}
 
         {/* (Removed) Standalone Upcoming Major Events section; moved under Sports > All */}
 
